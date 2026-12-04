@@ -36,11 +36,6 @@ local HOME = {
     NightElf = { ["Teldrassil"] = true, ["Darnassus"] = true },
     Skyborne = { ["Zephras Isle"] = true, ["Stormwind City"] = true },
 }
-local ANY_HOME = {}
-for _, areas in pairs(HOME) do
-    for area in pairs(areas) do ANY_HOME[area] = true end
-end
-local RACE_VARIANT_LEVEL = 20  -- up to here, a class quest from another race's home has a version at yours
 -- Reputations that start below Neutral until you meet them.
 local BELOW_NEUTRAL = { [87] = true, [576] = true, [910] = true }
 local STANDINGS = { { 42000, "Exalted" }, { 21000, "Revered" }, { 9000, "Honored" }, { 3000, "Friendly" },
@@ -534,30 +529,16 @@ local function starterSection()
     end
 end
 
--- Not counted towards a zone's value, but shown in their own sections.
-local function groupItem(q, below, above)
-    local L = ns.player.level
-    if not stillOpen(q) then return nil end
-    local inLog = ns.IsOnQuest(q.id)
-    if inLog or (q.req <= L + 2 and q.lvl >= L - (below or 3) and q.lvl <= L + (above or 5)) then
-        local item = { q = q, worth = 0, blocker = ns.Blocker(q), inLog = inLog }
-        markStar(item)
-        return item
-    end
-end
-
 local function scoreZone(z)
     local L = ns.player.level
-    local counted, list, group, open, soon, soonN = {}, {}, {}, 0, 0, 0
+    local counted, list, open, soon, soonN = {}, {}, 0, 0, 0
     -- The level from which a quest counts: once you can pick it up, and it's no more than
     -- MAX_ABOVE levels above you.
     local function from(q, inLog)
         return math.max(inLog and 0 or q.req, q.lvl - ns.MAX_ABOVE)
     end
     for _, q in ipairs(z.quests) do
-        if q.tag then
-            group[#group + 1] = groupItem(q)
-        elseif stillOpen(q) then
+        if not q.tag and stillOpen(q) then  -- elite and dungeon quests don't count, and aren't listed
             local inLog = ns.IsOnQuest(q.id)
             local w = ns.Worth(q)
             -- Quests you've out-levelled so far that they give 10% XP aren't worth listing.
@@ -601,98 +582,14 @@ local function scoreZone(z)
     return { name = z.name, map = z.map, cont = z.cont, value = value, left = left, reached = reached,
              nextAt = nextAt, nextValue = nextXP / ns.player.xpMax, money = money, moneyMissing = moneyMissing,
              vendor = vendor,
-             quests = chainEnds(list), group = group, open = open, soon = soon / ns.player.xpMax, soonN = soonN }
-end
-
--- Dungeon quests, wherever they're picked up. A dungeon suits your level when one of its quests
--- does; then all of its quests you can pick up within 2 levels are listed (with their chains), so
--- you can collect them before you go in.
-function ns.DungeonQuests()
-    local L = ns.player.level
-    local function key(q) return (q.dungeon and q.dungeon ~= "Dungeon") and q.dungeon or q.id end
-    local active = {}
-    for _, q in ipairs(ns.dungeonQuests) do
-        if groupItem(q) then active[key(q)] = true end
-    end
-    local list = {}
-    for _, q in ipairs(ns.dungeonQuests) do
-        if active[key(q)] then list[#list + 1] = groupItem(q, ns.GREY_DIFF - 1, 60) end
-    end
-    return chainEnds(list)
-end
-
--- Class quests that suit your level. Many low-level class quests come in one version per race,
--- each picked up in that race's starting zone or capital; you're shown your own race's version.
-function ns.ClassQuests()
-    localizePickups()
-    local list = {}
-    for _, q in ipairs(ns.classQuests or {}) do
-        local item = groupItem(q, 6)
-        if item then
-            if item.blocker == "needs an earlier quest" then item.steps = item.steps or ns.ChainSteps(q) end
-            item.home = atHome(q.where)
-            list[#list + 1] = item
-        end
-    end
-    -- Your home's class quests: their levels, and the quests they lead to.
-    local homeLvl, leadsTo = {}, {}
-    for _, item in ipairs(list) do
-        if item.home then
-            homeLvl[item.q.lvl] = true
-            for _, id in ipairs(item.q.excl or {}) do leadsTo[id] = true end
-        end
-    end
-    local function foreign(area) return area and ANY_HOME[area] and not atHome(area) end
-    local function anotherRacesVersion(item)
-        local q = item.q
-        if q.races or q.lvl > RACE_VARIANT_LEVEL then return false end
-        if not (homeLvl[q.lvl - 1] or homeLvl[q.lvl] or homeLvl[q.lvl + 1]) then return false end
-        local origin = item.steps and item.steps[1] and item.steps[1].zone
-        if not (foreign(q.where) or foreign(origin)) then return false end
-        -- ...unless one of your home's quests sends you there.
-        if leadsTo[q.id] then return false end
-        for _, s in ipairs(item.steps or {}) do
-            if leadsTo[s.id] and not atHome(s.zone) then return false end
-        end
-        return true
-    end
-    -- Home quests first, so that of two versions of the same quest, yours is the one kept.
-    table.sort(list, function(a, b)
-        if a.home ~= b.home then return a.home end
-        return a.q.lvl < b.q.lvl or (a.q.lvl == b.q.lvl and a.q.id < b.q.id)
-    end)
-    local mine = RACE_BITS[ns.player.race]
-    local function forOthers(q) return q.forRaces and not hasBit(q.forRaces, mine) end
-    local kept, keptOpen = {}, {}
-    for _, item in ipairs(list) do
-        local q, hide = item.q, false
-        if not item.inLog then
-            if not item.blocker or item.blocker == "start unknown" then
-                -- Another version of a quest you're already shown (they rule each other out).
-                for _, id in ipairs(q.excl or {}) do
-                    if keptOpen[id] then hide = true end
-                end
-            end
-            -- A quest only other races are sent to, or a chain through one.
-            if forOthers(q) then hide = true end
-            for _, s in ipairs(item.steps or {}) do
-                if not s.inLog and forOthers(s.q) then hide = true end
-            end
-            if not item.home then hide = hide or anotherRacesVersion(item) end
-        end
-        if not hide then
-            kept[#kept + 1] = item
-            if not item.blocker then keptOpen[q.id] = true end
-        end
-    end
-    return chainEnds(kept)
+             quests = chainEnds(list), open = open, soon = soon / ns.player.xpMax, soonN = soonN }
 end
 
 -- Returns { verdict = "start"|"stay"|"move"|"go"|"grind", reason = nil|"soon"|"grind", here = entry|nil,
--- best = entry, ranked = {...}, passed = entry|nil, dungeons = {...}, classes = {...} } or nil plus a
--- message. ranked holds the zones with quests for you, most quest XP first, wherever they are.
--- passed is a zone with more quest XP than best that lost out only because it's on the other
--- continent. With reason "grind", best is where to level up until its next quests open up (at best.nextAt).
+-- best = entry, ranked = {...}, passed = entry|nil } or nil plus a message. ranked holds the zones
+-- with quests for you, most quest XP first, wherever they are. passed is a zone with more quest XP
+-- than best that lost out only because it's on the other continent. With reason "grind", best is
+-- where to level up until its next quests open up (at best.nextAt).
 local function buildPlan()
     ns.UpdatePlayer()
     if ns.player.faction ~= "Alliance" then
@@ -766,8 +663,7 @@ local function buildPlan()
             return nil, "No more solo quests found for level " .. ns.player.level .. "."
         end
         return { verdict = target == here and "grind" or (here and "move" or "go"), reason = "grind",
-                 here = here, best = target, ranked = ranked,
-                 dungeons = ns.DungeonQuests(), classes = ns.ClassQuests() }
+                 here = here, best = target, ranked = ranked }
     end
 
     -- Stay while there's still a decent amount to do here and nowhere is clearly better.
@@ -793,7 +689,7 @@ local function buildPlan()
         verdict = "move"
     end
     return { verdict = verdict, reason = reason, here = here, best = best, ranked = ranked,
-             passed = best ~= here and passed or nil, dungeons = ns.DungeonQuests(), classes = ns.ClassQuests() }
+             passed = best ~= here and passed or nil }
 end
 
 -- Scoring every zone takes a moment, so the plan is kept until something changes.

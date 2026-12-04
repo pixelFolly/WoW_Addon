@@ -62,7 +62,7 @@ local function lowXP(item)
     return not item.inLog and not item.blocker and q.lvl and ns.player.level - q.lvl >= ns.LOW_XP_DIFF
 end
 
-local function questText(item, noTag)
+local function questText(item)
     local q = item.q or item
     local lvl = (q.lvl and q.lvl > 0) and string.format("|cffffd100[%d]|r ", q.lvl) or ""
     local color, suffix = "ffffff", ""
@@ -73,15 +73,11 @@ local function questText(item, noTag)
     elseif lowXP(item) then
         color, suffix = "c0c0c0", " (low XP)"
     end
-    local tag = ""
-    if noTag then tag = ""
-    elseif q.dungeon then tag = "|cffff8040" .. q.dungeon .. ":|r "
-    elseif q.tag == "elite" then tag = "|cffff8040Elite:|r " end
     local marker = ""
     if item.chain then marker = expanded[q.id] and "|cff9999ff[-]|r " or "|cff9999ff[+]|r " end
     if item.star then marker = marker .. STAR .. " " end
     local xp = q.xp and string.format("  |cff9999ff%dxp|r", (item.worth and item.worth > 0) and item.worth or q.xp) or ""
-    return string.format("%s%s%s|cff%s%s%s|r%s  |cff999999%s|r", marker, lvl, tag, color, q.name, suffix, xp, location(q))
+    return string.format("%s%s|cff%s%s%s|r%s  |cff999999%s|r", marker, lvl, color, q.name, suffix, xp, location(q))
 end
 
 local function stepText(n, step)
@@ -124,7 +120,7 @@ local function sorted(list)
     return out
 end
 
-local function addQuest(item, zoneMap, noTag)
+local function addQuest(item, zoneMap)
     local q = item.q or item
     item.map = q.m or zoneMap
     -- Locked behind earlier quests: offer to expand the chain.
@@ -132,7 +128,7 @@ local function addQuest(item, zoneMap, noTag)
         local steps = item.steps or ns.ChainSteps(q)
         if #steps > 0 then item.chain = steps end
     end
-    display[#display + 1] = { kind = "quest", item = item, noTag = noTag }
+    display[#display + 1] = { kind = "quest", item = item }
     if item.chain and expanded[q.id] then
         for n, step in ipairs(item.chain) do
             display[#display + 1] = { kind = "step", n = n, step = step }
@@ -162,51 +158,24 @@ local function addSection(items, toggle, title, zoneMap)
             stars > 0 and string.format("  %s%d", STAR, stars) or ""),
     }
     if not open then return end
-    if toggle ~= "showGroup" then
-        for _, item in ipairs(sorted(items)) do addQuest(item) end
-        return
-    end
-    -- Elite quests of this zone first, then each dungeon under its own name, lowest level first,
-    -- so you can collect everything for a dungeon before you go in.
-    local byDungeon, order, low = {}, {}, {}
-    for _, item in ipairs(items) do
-        local q = item.q or item
-        local d = q.dungeon or ""
-        if not byDungeon[d] then byDungeon[d], order[#order + 1] = {}, d end
-        table.insert(byDungeon[d], item)
-        low[d] = math.min(low[d] or 999, q.lvl or 0)
-    end
-    table.sort(order, function(a, b)
-        if (a == "") ~= (b == "") then return a == "" end
-        if (a == "Dungeon") ~= (b == "Dungeon") then return b == "Dungeon" end
-        if low[a] ~= low[b] then return low[a] < low[b] end
-        return a < b
-    end)
-    for _, d in ipairs(order) do
-        if d ~= "" then
-            local name = d == "Dungeon" and "Other dungeon quests" or d
-            display[#display + 1] = { kind = "label", text = string.format("  |cffff8040%s|r", name) }
-        end
-        for _, item in ipairs(sorted(byDungeon[d])) do
-            -- Elite quests belong to this zone; dungeon quests carry their own map.
-            addQuest(item, d == "" and zoneMap or nil, d ~= "" and d ~= "Dungeon")
-        end
-    end
+    for _, item in ipairs(sorted(items)) do addQuest(item, zoneMap) end
 end
 
+-- The zone's quests. Those above your level that you haven't picked up go in one section at the
+-- end, closed until you open it.
 local function buildDisplay(plan, selected, route)
     for i = #display, 1, -1 do display[i] = nil end
     if route then
         for _, q in ipairs(selected.quests) do addQuest({ q = q, inLog = ns.IsOnQuest(q.id) }) end
         return
     end
-    for _, item in ipairs(sorted(shown(selected.quests))) do addQuest(item, selected.map) end
-
-    local group = {}
-    for _, item in ipairs(selected.group or {}) do group[#group + 1] = item end
-    for _, item in ipairs(plan.dungeons or {}) do group[#group + 1] = item end
-    addSection(group, "showGroup", "Elite and dungeon quests for your level", selected.map)
-    addSection(plan.classes or {}, "showClass", "Class quests for your level")
+    local now, above = {}, {}
+    for _, item in ipairs(shown(selected.quests)) do
+        local q = item.q or item
+        if not item.inLog and (q.lvl or 0) > ns.player.level then above[#above + 1] = item else now[#now + 1] = item end
+    end
+    for _, item in ipairs(sorted(now)) do addQuest(item, selected.map) end
+    addSection(above, "showHigh", "Quests above your level", selected.map)
 end
 
 -- Rows -------------------------------------------------------------------------------------------
@@ -676,7 +645,7 @@ function ns.Refresh()
         elseif e.kind == "step" then
             r.text:SetText(stepText(e.n, e.step))
         else
-            r.text:SetText(questText(e.item, e.noTag))
+            r.text:SetText(questText(e.item))
         end
         r.expand:SetShown(e.kind == "quest" and e.item.chain ~= nil)
         r:ClearAllPoints()

@@ -21,7 +21,7 @@ A free WoW addon for the Forever realms, Alliance only for now. It tells the pla
 - Don't decrypt or use RestedXP's paid guide content. The only data sources are:
   - RestedXP's free guides (CC BY-NC-SA 4.0), so the addon stays free and credits RestedXP.
   - QuestieDB and Questie (GPLv3).
-- The code is Lua 5.1. The Forever client has the modern APIs (C_Map, C_QuestLog, C_Reputation). The toc's `## Interface` is `16001, 11508`. Bump `## Version` for each release (currently 0.8.1).
+- The code is Lua 5.1. The Forever client has the modern APIs (C_Map, C_QuestLog, C_Reputation). The toc's `## Interface` is `16001, 11508`. Bump `## Version` for each release (currently 0.9.0).
 
 ## Tyler's preferences
 - Quests are sorted by level by default, with a Level/XP toggle. The window must stay resizable.
@@ -32,7 +32,8 @@ A free WoW addon for the Forever realms, Alliance only for now. It tells the pla
 - No guessed numbers: kill XP is left out of every estimate because drop rates aren't in the data. Only add it back if it can be accurate.
 - A star marks a greyed-out quest that is worth unlocking.
 - The starting route follows the starting zone you're in, not your race.
-- The dungeon section lists every quest of each dungeon that suits your level, grouped by dungeon.
+- No elite, dungeon or class quest sections: Tyler removed them on 2026-12-04 to keep the list simple (he uses another addon for dungeon quests). The data still has those quests because quest chains can pass through them.
+- Quests above your level that aren't in your log go in one section at the end of the list, "Quests above your level", closed by default (`ZoneGuideDB.showHigh`).
 - Each zone shows the gold from turning in the quests its level estimate counts, plus what their reward items sell for. Every item a quest gives at once counts (times its stack), but of the items you pick from, only the one that sells for most. Quest gold and rewards aren't in QuestieDB or Questie, so they come from the game: `GetQuestLogRewardMoney`, `GetNumQuestLogRewards`/`GetQuestLogRewardInfo` (items you get all of) and `GetNumQuestLogChoices`/`GetQuestLogChoiceInfo` (pick one), all with the quest ID once `HaveQuestData` is true (`C_QuestLog.RequestLoadQuestByID` loads a quest), and the sell price from `GetItemInfo` (`C_Item.RequestLoadItemDataByID` loads an item). They're cached in `ZoneGuideDB.money` and `ZoneGuideDB.vendor` per client build. A "+" means some rewards haven't loaded yet. The mock in `test_addon.py` uses made-up amounts and items.
 
 ## Build and test
@@ -41,8 +42,8 @@ These need Python 3 with `lupa` (`pip install lupa`), plus clones of github.com/
 python tools/build_data.py <RXPGuides> <QuestieDB> <Questie> ZoneGuide
 python tools/test_addon.py ZoneGuide                    # spot checks
 python tools/test_addon.py ZoneGuide sim Human WARRIOR  # simulated 12 to 60 run
-python tools/test_addon.py ZoneGuide checks             # starting route, map pins, dungeon section, stay rule, quest gold
-python tools/test_addon.py ZoneGuide clicks             # also: chains, classes
+python tools/test_addon.py ZoneGuide checks             # starting route, zone list, map pins, quests above your level, stay rule, quest gold
+python tools/test_addon.py ZoneGuide clicks             # also: chains, render Race CLASS lvl Zone doneBelow
 ```
 Expected v0.6 sim results (Human Warrior, Night Elf Druid): 775 to 780 quests, 33 to 37 zone moves, 3 to 6 of them back to the zone before (only after its quests within reach are done), and about 75 grind stops of 0.05 levels each. The sim gives 80% extra XP for kills, which the addon itself doesn't predict.
 

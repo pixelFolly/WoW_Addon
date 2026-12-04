@@ -213,7 +213,7 @@ def clicks(addon):
     P = G.P
     P.race, P.level, P.map = "Human", 20, 1431
     P["class"] = "WARRIOR"
-    G.ZoneGuideDB.showGroup = True
+    G.ZoneGuideDB.showHigh = True
     ns.Invalidate()  # the character changed without game events
     ns.Refresh()
     # Click the first visible row of a kind, scrolling down the list until one shows up.
@@ -235,8 +235,7 @@ def clicks(addon):
     print("left-click chain step:", click("step"), list(G.MAPLOG.values())[-1])
     G.CloseMapForTest()
     print("map closed, pin cleared")
-    # Every row's text and tooltip renders for a few characters, including stars and class quests.
-    G.ZoneGuideDB.showClass = True
+    # Every row's text and tooltip renders for a few characters, including stars.
     show = lua.eval("""function()
       local n, stars = 0, 0
       for _, f in ipairs(__frames) do
@@ -270,18 +269,18 @@ def chains(addon):
         print(f"--- {race} {cls} {lvl} in {zone}: {plan.verdict} {plan.best.name}")
         z = plan.here
         shown = 0
-        for src in (z.quests, ns.DungeonQuests()):
+        for src in (z.quests,):
             for i in range(1, len(src) + 1):
                 it = src[i]
                 if it.blocker == "needs an earlier quest":
                     steps = ns.ChainSteps(it.q)
                     if len(steps) and shown < 4:
                         shown += 1
-                        print(f"   [{it.q.lvl}] {it.q.name} ({it.q.dungeon or z.name}) needs:")
+                        print(f"   [{it.q.lvl}] {it.q.name} ({z.name}) needs:")
                         for j in range(1, len(steps) + 1):
                             q = steps[j].q
                             print(f"        {j}. [{q.lvl}] {q.name} - {q.giver}, {q.where or ''} {tuple(q.at.values()) if q.at else ''}")
-        G.ZoneGuideDB.showGroup = True
+        G.ZoneGuideDB.showHigh = True
         ns.Refresh()
         G.ZoneGuideDB.sort = "xp"
         ns.Refresh()
@@ -299,46 +298,23 @@ def render(addon, race, cls, lvl, zone, done_below=0):
         for j in range(1, len(src) + 1):
             if src[j].lvl < int(done_below):
                 G.completed[src[j].id] = True
-    G.ZoneGuideDB.showGroup = True
-    G.ZoneGuideDB.showClass = True
+    G.ZoneGuideDB.showHigh = True
     G.MOCK_H = 3000
     ns.Invalidate()
     ns.Refresh()
     clean = lambda t: re.sub(r"\|T[^|]*\|t", "*", re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", t or ""))
-    texts = [f.text.__text for f in G.__frames.values() if lua.eval("rawget")(f, "entry") is not None and f.text]
+    raw = lua.eval("rawget")
+    # Quest list rows (zone rows have an entry too, but no text line).
+    texts = [raw(f, "text").__text for f in G.__frames.values()
+             if raw(f, "entry") is not None and raw(f, "text") is not None and raw(raw(f, "text"), "__text")]
     plan, msg = ns.GetPlan(), None
     for f in G.__frames.values():
         pass
     print("\n".join(clean(t) for t in texts))
 
 
-def classes(addon):
-    """Print the class-quest section for characters whose races have their own versions of class quests."""
-    cases = [("Human", "WARRIOR", 12), ("Dwarf", "WARRIOR", 12), ("NightElf", "WARRIOR", 12), ("Skyborne", "WARRIOR", 12),
-             ("Human", "WARRIOR", 30), ("Human", "ROGUE", 16), ("Dwarf", "ROGUE", 12), ("Gnome", "WARLOCK", 12),
-             ("Human", "WARLOCK", 20), ("NightElf", "PRIEST", 12), ("Human", "PRIEST", 12), ("Gnome", "MAGE", 16),
-             ("Human", "MAGE", 38), ("Dwarf", "HUNTER", 12), ("Dwarf", "PALADIN", 12)]
-    for race, cls, lvl in cases:
-        lua, G, ns = load(addon)
-        P = G.P
-        P.race, P.level, P.map = race, lvl, 0
-        P["class"] = cls
-        ns.Invalidate()
-        ns.UpdatePlayer()
-        items = ns.ClassQuests()
-        shown = [items[i] for i in range(1, len(items) + 1) if not items[i].mid]
-        print(f"== {race} {cls} {lvl}: {len(shown)} shown ({len(items)} before chain folding)")
-        for it in shown:
-            q = it.q
-            steps = it.steps
-            chain = ""
-            if steps and len(steps) > 0:
-                chain = "  <- " + " > ".join(f"{steps[j].q.name} ({steps[j].zone or '?'})" for j in range(1, len(steps) + 1))
-            print(f"   [{q.lvl}] {q.name} - {q.where or '?'}{'  [' + it.blocker + ']' if it.blocker else ''}{chain}")
-
-
 def checks(addon):
-    """Starting route by location, map pins, dungeon section and the stay rule."""
+    """Starting route by location, the zone list, map pins, quests above your level, the stay rule and quest gold."""
     lua, G, ns = load(addon)
     P = G.P
     zmap = {ns.zones[i].name: ns.zones[i].map for i in range(1, len(ns.zones) + 1)}
@@ -421,21 +397,53 @@ def checks(addon):
     G.onquest[qid] = None
     ns.SetMarkers = real
 
-    print("-- dungeon section")
-    for race, cls, lvl in [("Human", "WARRIOR", 18), ("Dwarf", "PALADIN", 34)]:
-        P.race, P.level, P.map = race, lvl, 0
-        P["class"] = cls
-        ns.Invalidate(); ns.UpdatePlayer()
-        items = ns.DungeonQuests()
-        by = {}
-        for i in range(1, len(items) + 1):
-            it = items[i]
-            if it.mid:
-                continue
-            by.setdefault(it.q.dungeon, []).append(f"[{it.q.lvl}] {it.q.name}{' (' + it.blocker + ')' if it.blocker else ''}")
-        print(f"   {race} {cls} {lvl}:")
-        for d, qs in by.items():
-            print(f"      {d}: {len(qs)} - " + "; ".join(qs[:6]) + (" ..." if len(qs) > 6 else ""))
+    print("-- quests above your level: one section at the end, closed at first")
+    G.ZoneGuideDB.markAll = False
+    entries = lua.eval("""function(fn)
+      local d
+      for i = 1, 200 do local n, v = debug.getupvalue(fn, i) if not n then break end if n == "display" then d = v end end
+      return d
+    end""")
+    click_header = lua.eval("""function()
+      for _, f in ipairs(__frames) do
+        local e = rawget(f, "entry")
+        if type(e) == "table" and e.kind == "header" and e.toggle == "showHigh" then f.__OnClick(f, "LeftButton") return true end
+      end
+      return false
+    end""")
+    G.MOCK_H = 3000  # tall enough to show every row
+    for race, cls, lvl, zone in [("Human", "WARRIOR", 14, "Westfall"), ("Dwarf", "PALADIN", 34, "Stranglethorn Vale")]:
+        pl = plan_for(race, cls, lvl, zone)
+        G.ZoneGuideDB.showHigh = None
+        ns.Refresh()
+        d = entries(ns.Refresh)
+        rows_ = [d[i] for i in range(1, len(d) + 1)]
+        main = [e for e in rows_ if e.kind == "quest"]
+        above_in_main = [e for e in main if not e.item.inLog and e.item.q.lvl > lvl]
+        header = next((plain(e.text) for e in rows_ if e.kind == "header"), "(no header)")
+        print(f"   {race} {lvl} in {zone}: {len(main)} quests listed, top levels {sorted({e.item.q.lvl for e in main})[-3:]},"
+              f" {len(above_in_main)} above your level outside the section; last row: {header}")
+        print(f"      clicking the header: {click_header()}, open now: {G.ZoneGuideDB.showHigh}")
+        d = entries(ns.Refresh)
+        rows_ = [d[i] for i in range(1, len(d) + 1)]
+        at = next(i for i, e in enumerate(rows_) if e.kind == "header")
+        inside = [e for e in rows_[at + 1:] if e.kind == "quest"]
+        print(f"      {plain(rows_[at].text)}: " + "; ".join(f"[{e.item.q.lvl}] {e.item.q.name}"
+              + (f" ({e.item.blocker})" if e.item.blocker else "") for e in inside[:5]) + (" ..." if len(inside) > 5 else ""))
+        # A quest above your level that's in your log stays in the main list.
+        if inside:
+            qid = inside[0].item.q.id
+            G.onquest[qid] = True
+            ns.Invalidate()
+            ns.Refresh()
+            d = entries(ns.Refresh)
+            rows_ = [d[i] for i in range(1, len(d) + 1)]
+            at = next((i for i, e in enumerate(rows_) if e.kind == "header"), len(rows_))
+            moved = any(e.kind == "quest" and e.item.q.id == qid for e in rows_[:at])
+            print(f"      after picking up {inside[0].item.q.name}: in the main list: {moved}")
+            G.onquest[qid] = None
+    G.ZoneGuideDB.showHigh = None
+    G.MOCK_H = None
 
     print("-- working through a zone until only a couple of quests are left")
     P.race, P["class"] = "Human", "WARRIOR"
@@ -584,9 +592,6 @@ if __name__ == "__main__":
         sys.exit()
     if len(sys.argv) > 2 and sys.argv[2] == "checks":
         checks(sys.argv[1])
-        sys.exit()
-    if len(sys.argv) > 2 and sys.argv[2] == "classes":
-        classes(sys.argv[1])
         sys.exit()
     if len(sys.argv) > 2 and sys.argv[2] == "chains":
         chains(sys.argv[1])

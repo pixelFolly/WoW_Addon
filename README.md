@@ -17,12 +17,12 @@ In game:
 - The gold is the money those quests pay plus what their reward items sell for at a vendor. When a quest gives you several items at once, they all count (times the stack). When you pick one of several items, only the one that sells for most counts. Hover a zone to see how much is quest gold and how much is from selling items, and hover a quest to see which items count.
 - The gold and the item prices come from the game itself, since the quest databases don't have quest rewards. The game only knows a quest's reward once it has loaded that quest and its items, so ZoneGuide asks it for the ones on screen. Until they arrive the amount ends in **+**, meaning at least that much. Known amounts are remembered between sessions, and forgotten when the game is patched.
 - **Sort: Level / Sort: XP** (top right) switches the quest order. Either way, your current quests come first (green), then ones you can pick up now, then ones you've out-levelled (marked **(low XP)**), then locked ones (grey, with the reason). Quests 10 or more levels below you give 10% XP and aren't listed.
+- **Quests above your level** that you haven't picked up sit in one collapsed section at the bottom of the list, closed at first. Click its header to open or close it; it stays the way you leave it. Once you pick one of those quests up, it moves to the top of the main list with your other current quests.
 - A **star** on a locked quest means it's **worth unlocking**: it and the quests you still need before it add up to at least 3 normal quests' worth of XP at your level, at least one normal quest's worth per step, through no more than 10 earlier quests and at most one group quest. Hover it to see the total XP and what to do ("start the chain", "come back at level N", or "keep the item if it drops"). Section headers show how many starred quests they hold.
 - **Click any quest** (or any step of an expanded chain) to open the world map on its quest giver, marked with a pin. The pin disappears when you close the map. This doesn't work in combat.
 - **Map pins** (bottom left) marks every quest giver in the zone shown (the recommended zone, or the one you clicked) on your world map. Hover a pin to see the giver and their quests. A giver's pin goes away once you've accepted their quests, and clicking **Map pins** again clears them all. The setting is kept between sessions. It's off at first.
 - A locked quest marked **[+]** needs earlier quests first. Click the **[+]** (or right-click the quest) to see the chain from the start: each step's quest giver, zone and coordinates. Hover any quest for details.
-- **Elite and dungeon quests for your level** sit in a collapsed section at the bottom. The zone's elite quests come first. Then every dungeon that suits your level gets its own heading with all of its quests you can still do, wherever they're picked up and whatever their level, so you can collect them all (and the chains leading to them) before you go in. Raids and battlegrounds aren't listed. These quests can be expanded the same way. They don't count towards a zone's score.
-- **Class quests for your level** sit in another collapsed section. Where every race has its own version of a class quest (most level 10 to 20 class quests), you see your race's version, picked up in your starting zone or capital.
+- Elite, dungeon and class quests aren't listed. They don't count towards a zone's score either.
 
 ## How it decides
 
@@ -64,8 +64,7 @@ python3 tools/build_data.py RXPGuides QuestieDB Questie ZoneGuide
 python3 tools/test_addon.py ZoneGuide            # spot checks with a fake game API (Lua 5.1)
 python3 tools/test_addon.py ZoneGuide sim        # simulated 12 -> 60 run
 python3 tools/test_addon.py ZoneGuide clicks     # map clicks and tooltips
-python3 tools/test_addon.py ZoneGuide classes    # class quest section for several race and class pairs
-python3 tools/test_addon.py ZoneGuide checks     # starting route by location, map pins, dungeon section, stay rule, quest gold
+python3 tools/test_addon.py ZoneGuide checks     # starting route by location, zone list, map pins, quests above your level, stay rule, quest gold
 ```
 
 ## Licences and credit
