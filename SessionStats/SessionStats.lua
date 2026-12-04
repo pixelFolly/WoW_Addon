@@ -60,7 +60,7 @@ end
 
 -- Window --------------------------------------------------------------------
 
-f:SetSize(190, 96)
+f:SetSize(200, 96)
 f:SetFrameStrata("MEDIUM")
 f:SetClampedToScreen(true)
 f:SetMovable(true)
@@ -98,9 +98,19 @@ goldLabel:SetText("Gold")
 
 local resetBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 resetBtn:SetSize(52, 18)
-resetBtn:SetPoint("TOPRIGHT", -6, -5)
+resetBtn:SetPoint("TOPRIGHT", -28, -5)
 resetBtn:SetText("Reset")
 resetBtn:SetScript("OnClick", function() Reset(); f:Refresh() end)
+
+-- Close button: hides the window until /sstats brings it back.
+local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+closeBtn:SetSize(24, 24)
+closeBtn:SetPoint("TOPRIGHT", -1, -1)
+closeBtn:SetScript("OnClick", function()
+  f:Hide()
+  if db then db.hidden = true end
+  print("|cff33ff99SessionStats|r: hidden. Type /sstats to show it again.")
+end)
 
 -- Hover for per-hour rates
 f:SetScript("OnEnter", function(self)
