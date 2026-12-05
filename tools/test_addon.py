@@ -103,6 +103,23 @@ end
 '''
 
 
+# Hovers a quest row with quest q in it and returns the tooltip lines.
+TIP_SRC = """function(q)
+      local lines = {}
+      GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
+      for _, f in ipairs(__frames) do
+        local e = rawget(f, "entry")
+        if type(e) == "table" and e.kind == "quest" and f.__OnEnter then
+          f.entry = { kind = "quest", item = { q = q } }
+          f.__OnEnter(f)
+          f.entry = e
+          break
+        end
+      end
+      GameTooltip.AddLine = nil
+      return lines
+    end"""
+
 def load(addon):
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(MOCK)
@@ -531,21 +548,7 @@ def checks(addon):
         total, partial, vendor = ns.QuestMoney(qid)
         print(f"   {want:7} quest {qid}: gold {money} + best pick {pick} + given {given} = {money + pick + given}c;"
               f" addon says {total}c ({vendor}c from items){' MISMATCH' if total != money + pick + given else ''}")
-    tip = lua.eval("""function(q)
-      local lines = {}
-      GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
-      for _, f in ipairs(__frames) do
-        local e = rawget(f, "entry")
-        if type(e) == "table" and e.kind == "quest" and f.__OnEnter then
-          f.entry = { kind = "quest", item = { q = q } }
-          f.__OnEnter(f)
-          f.entry = e
-          break
-        end
-      end
-      GameTooltip.AddLine = nil
-      return lines
-    end""")
+    tip = lua.eval(TIP_SRC)
     ztip = lua.eval("""function()
       local lines = {}
       GameTooltip.AddLine = function(_, text) lines[#lines + 1] = text end
@@ -581,6 +584,29 @@ def checks(addon):
         ev["__OnEvent"](ev, "ITEM_DATA_LOAD_RESULT", item, True)
     G.RunLater()
     rows("after they load")
+
+    print("-- hovering a quest whose reward the game hasn't loaded")
+    tip = lua.eval(TIP_SRC)
+    def gold_line(q):
+        lines = [plain(x) for x in tip(q).values()]
+        return next((x for x in lines if x.startswith("Gold")), "(no gold line)")
+    dq = [ns.dungeonQuests[i] for i in range(1, len(ns.dungeonQuests) + 1)]
+    q = next(d for d in dq if d.id % 3)  # not one you pick an item from
+    G.UNLOADED[q.id] = True
+    queued = len(G.LATER)
+    print(f"   {q.name} before the game has it: {gold_line(q)}; asked for it: {bool(G.REQUESTED[q.id])};"
+          f" window redraw queued: {len(G.LATER) > queued}")
+    G.UNLOADED[q.id] = None
+    print(f"   hovering it again once it has loaded: {gold_line(q)}")
+    q = next(d for d in dq if d.id % 3 == 0)
+    items = [q.id * 10 + i for i in (1, 2, 3)]
+    for item in items:
+        G.UNLOADED_ITEMS[item] = True
+    print(f"   {q.name}, its items not loaded: {gold_line(q)}; asked for:"
+          f" {[i for i in items if G.REQUESTED_ITEMS[i]]} (of {items}); window redraw queued: {len(G.LATER) > queued}")
+    for item in items:
+        G.UNLOADED_ITEMS[item] = None
+    print(f"   hovering it again once they have loaded: {gold_line(q)}")
 
 
 if __name__ == "__main__":

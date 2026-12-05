@@ -7,7 +7,7 @@ local _, ns = ...
 -- quests further up count only when the easier quests there would level you close enough.
 ns.FINISH_ZONE = true    -- true: stay until your zone is done. false: leave as soon as another zone is clearly better
 ns.DONE_VALUE = 0.15     -- your zone is "done" when nothing is left to pick up, or less than this many levels of XP
-ns.MIN_OPEN_BEST = 3     -- only send you to a zone with at least this many quests you can pick up now
+ns.MIN_OPEN_BEST = 3     -- only send you to a zone with at least this many quests you can do now (in your log or ready to pick up)
 ns.MIN_OPEN = 3          -- (FINISH_ZONE = false only) leave once fewer quests than this are left to pick up
 ns.MIN_OPEN_STAY = 3     -- only say "stay" while your zone has at least this many quests left (counting later chain steps)
 ns.MAX_ABOVE = 2         -- a quest counts towards a zone only from the level where it's at most this far above you
@@ -830,6 +830,18 @@ if GetRewardMoney then
         return out
     end
 
+    local function loadQuest(id)
+        if C_QuestLog and C_QuestLog.RequestLoadQuestByID then
+            C_QuestLog.RequestLoadQuestByID(id)
+        elseif C_QuestLog and C_QuestLog.GetQuestObjectives then
+            C_QuestLog.GetQuestObjectives(id)
+        end
+    end
+    local function loadItem(itemID)
+        -- (Where this is missing, GetItemInfo has already asked the server for it.)
+        if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+    end
+
     -- Ask the game for what isn't known yet, a few at a time: quests it hasn't loaded, and the
     -- items of loaded quests whose price it doesn't have.
     function ns.RequestMoney(ids)
@@ -838,19 +850,14 @@ if GetRewardMoney then
             if not haveQuest(id) then
                 if not asked[id] then
                     asked[id] = true
-                    if C_QuestLog and C_QuestLog.RequestLoadQuestByID then
-                        C_QuestLog.RequestLoadQuestByID(id)
-                    elseif C_QuestLog and C_QuestLog.GetQuestObjectives then
-                        C_QuestLog.GetQuestObjectives(id)
-                    end
+                    loadQuest(id)
                     n = n + 1
                 end
             else
                 for _, itemID in ipairs(vendorValue(id).unknown) do
                     if not askedItem[itemID] then
                         askedItem[itemID] = true
-                        -- (Where this is missing, GetItemInfo has already asked the server for it.)
-                        if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+                        loadItem(itemID)
                         n = n + 1
                     end
                 end
@@ -858,6 +865,16 @@ if GetRewardMoney then
             if n >= 30 then break end
         end
         if n > 0 then queueRefresh(2) end  -- in case the game doesn't say when they've loaded
+    end
+
+    -- For a quest's tooltip: ask the game for what it hasn't loaded, so the next hover shows it.
+    -- Quietly: redrawing the window would close the tooltip.
+    function ns.LoadReward(id)
+        if not haveQuest(id) then
+            loadQuest(id)
+        else
+            for _, itemID in ipairs(vendorValue(id).unknown) do loadItem(itemID) end
+        end
     end
 end
 

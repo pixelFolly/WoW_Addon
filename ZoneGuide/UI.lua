@@ -37,10 +37,18 @@ local function sortMode()
     return ZoneGuideDB.sort == "xp" and "xp" or "level"
 end
 
--- Copper as coins, like "2g 40s", "12g", "40s" or "35c".
-local function coins(copper)
+-- Copper as coins, like "2g 40s", "12g", "40s" or "35c": the two largest coins at most, rounded
+-- down, to fit the zone list. With exact, every coin, like "2g 40s 35c" (for tooltips).
+local function coins(copper, exact)
     local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
     local G, S, C = "|cffffd100%dg|r", "|cffc7c7cf%ds|r", "|cffeda55f%dc|r"
+    if exact then
+        local out = {}
+        if g > 0 then out[#out + 1] = string.format(G, g) end
+        if s > 0 then out[#out + 1] = string.format(S, s) end
+        if c > 0 or #out == 0 then out[#out + 1] = string.format(C, c) end
+        return table.concat(out, " ")
+    end
     if g >= 10 or (g > 0 and s == 0) then return string.format(G, g) end
     if g > 0 then return string.format(G .. " " .. S, g, s) end
     if s > 0 then return string.format(S, s) end
@@ -189,9 +197,10 @@ local function showTooltip(row)
     GameTooltip:AddLine(string.format("Level %d (can start at %d)", q.lvl or 0, q.req or 0), 1, 1, 1)
     if q.xp then GameTooltip:AddLine(q.xp .. " XP", 0.6, 0.6, 1) end
     local reward = ns.QuestReward and q.id and ns.QuestReward(q.id)
+    if q.id and ns.LoadReward and (not reward or reward.partial) then ns.LoadReward(q.id) end
     if reward and (reward.money + reward.vendor > 0 or reward.partial) then
         local parts = {}
-        if reward.money > 0 or reward.vendor == 0 then parts[1] = coins(reward.money) end
+        if reward.money > 0 or reward.vendor == 0 then parts[1] = coins(reward.money, true) end
         if reward.vendor > 0 then
             local items = {}
             for _, name in ipairs(reward.given) do items[#items + 1] = name end
@@ -201,7 +210,7 @@ local function showTooltip(row)
             end
             local list = #items > 0 and table.concat(items, ", ", 1, #items - 1) .. (#items > 1 and " and " or "")
                 .. items[#items] or "its items"
-            parts[#parts + 1] = coins(reward.vendor) .. " for selling " .. list
+            parts[#parts + 1] = coins(reward.vendor, true) .. " for selling " .. list
         end
         local text = "Gold: " .. table.concat(parts, ", plus ")
         if reward.partial then text = text .. " (some items haven't loaded yet)" end
@@ -316,8 +325,8 @@ local function newZoneRow()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:AddLine(e.name, 1, 0.82, 0)
         GameTooltip:AddLine("From the quests in the level estimate:", 1, 1, 1)
-        GameTooltip:AddLine("Quest gold: " .. coins(e.money - vendor), 1, 1, 1)
-        GameTooltip:AddLine("Selling the reward items: " .. coins(vendor), 1, 1, 1)
+        GameTooltip:AddLine("Quest gold: " .. coins(e.money - vendor, true), 1, 1, 1)
+        GameTooltip:AddLine("Selling the reward items: " .. coins(vendor, true), 1, 1, 1)
         GameTooltip:AddLine("Where a quest lets you pick one item, only the one that sells for most counts.",
             0.6, 0.6, 0.6, true)
         if e.moneyMissing and #e.moneyMissing > 0 then
@@ -580,7 +589,7 @@ function ns.Refresh()
     elseif plan.verdict == "stay" then
         local nextUp = ""
         if plan.best ~= plan.here then nextUp = string.format(" Then: %s.%s", plan.best.name, across) end
-        subText:SetText(string.format("Finish here first: about %s of quests left%s, %d to pick up now.%s",
+        subText:SetText(string.format("Finish here first: about %s of quests left%s, %d you can do now.%s",
             levels(plan.here.value), worth(plan.here), plan.here.open, nextUp))
     elseif plan.verdict == "move" and plan.here.left < ns.MIN_OPEN_STAY and plan.here.left > 0 then
         subText:SetText(string.format("%s only has %d quest%s left: not worth stopping for. %s has about %s%s.%s",

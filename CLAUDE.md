@@ -21,7 +21,7 @@ A free WoW addon for the Forever realms, Alliance only for now. It tells the pla
 - Don't decrypt or use RestedXP's paid guide content. The only data sources are:
   - RestedXP's free guides (CC BY-NC-SA 4.0), so the addon stays free and credits RestedXP.
   - QuestieDB and Questie (GPLv3).
-- The code is Lua 5.1. The Forever client has the modern APIs (C_Map, C_QuestLog, C_Reputation). The toc's `## Interface` is `16001, 11508`. Bump `## Version` for each release (currently 0.9.0).
+- The code is Lua 5.1. The Forever client has the modern APIs (C_Map, C_QuestLog, C_Reputation). The toc's `## Interface` is `16001, 11508`. Bump `## Version` for each release (currently 0.9.1).
 
 ## Tyler's preferences
 - Quests are sorted by level by default, with a Level/XP toggle. The window must stay resizable.
