@@ -162,7 +162,7 @@ function f:Refresh()
   goldText:SetText(FormatMoney(db.gold))
   gphText:SetText(FormatMoney(PerHour(db.gold)))
   if db.pausedAt then
-    title:SetText("Session |cffff8040(paused)|r")
+    title:SetText("|cffff8040Paused|r")  -- short, so it doesn't run under the buttons
     pauseBtn:SetText("Resume")
   else
     title:SetText("Session")
@@ -248,7 +248,7 @@ SlashCmdList.SESSIONSTATS = function(msg)
     Reset(); f:Refresh()
     print("|cff33ff99SessionStats|r: reset.")
   elseif msg == "pause" or msg == "resume" then
-    TogglePause(); f:Refresh()
+    if (msg == "pause") ~= (db.pausedAt ~= nil) then TogglePause(); f:Refresh() end
   elseif f:IsShown() then
     f:Hide(); db.hidden = true
   else
