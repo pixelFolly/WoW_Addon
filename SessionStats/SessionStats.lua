@@ -1,5 +1,7 @@
--- SessionStats: time, XP and gold since login, with a reset button.
+-- SessionStats: time, XP and gold since login, with pause, reset and close buttons.
 -- Counts restart on each new login. A /reload keeps them.
+-- While paused the clock stops and XP or gold gained isn't counted, so the
+-- per-hour rates only cover active time.
 
 local ADDON = ...
 local f = CreateFrame("Frame", "SessionStatsFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -36,8 +38,10 @@ local function FormatNumber(n)
   return s
 end
 
+-- Active seconds: time since start, minus every paused stretch.
 local function Elapsed()
-  return time() - (db.start or time())
+  local now = db.pausedAt or time()
+  return now - (db.start or now) - (db.pausedTotal or 0)
 end
 
 local function PerHour(amount)
@@ -55,12 +59,24 @@ local function Reset()
   db.start = time()
   db.xp = 0
   db.gold = 0
+  db.pausedTotal = 0
+  db.pausedAt = nil
   Snapshot()
+end
+
+local function TogglePause()
+  if db.pausedAt then
+    db.pausedTotal = (db.pausedTotal or 0) + (time() - db.pausedAt)
+    db.pausedAt = nil
+    Snapshot()  -- anything gained while paused stays uncounted
+  else
+    db.pausedAt = time()
+  end
 end
 
 -- Window --------------------------------------------------------------------
 
-f:SetSize(190, 96)
+f:SetSize(220, 112)
 f:SetFrameStrata("MEDIUM")
 f:SetClampedToScreen(true)
 f:SetMovable(true)
@@ -92,15 +108,33 @@ end
 local timeLabel, timeText = Line(-28)
 local xpLabel, xpText     = Line(-44)
 local goldLabel, goldText = Line(-60)
+local gphLabel, gphText   = Line(-76)
 timeLabel:SetText("Time")
 xpLabel:SetText("XP")
 goldLabel:SetText("Gold")
+gphLabel:SetText("Gold per hour")
 
 local resetBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
 resetBtn:SetSize(52, 18)
-resetBtn:SetPoint("TOPRIGHT", -6, -5)
+resetBtn:SetPoint("TOPRIGHT", -28, -5)
 resetBtn:SetText("Reset")
 resetBtn:SetScript("OnClick", function() Reset(); f:Refresh() end)
+
+local pauseBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+pauseBtn:SetSize(58, 18)
+pauseBtn:SetPoint("TOPRIGHT", resetBtn, "TOPLEFT", -2, 0)
+pauseBtn:SetText("Pause")
+pauseBtn:SetScript("OnClick", function() TogglePause(); f:Refresh() end)
+
+-- Close button: hides the window until /sstats brings it back.
+local closeBtn = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+closeBtn:SetSize(24, 24)
+closeBtn:SetPoint("TOPRIGHT", -1, -1)
+closeBtn:SetScript("OnClick", function()
+  f:Hide()
+  if db then db.hidden = true end
+  print("|cff33ff99SessionStats|r: hidden. Type /sstats to show it again.")
+end)
 
 -- Hover for per-hour rates
 f:SetScript("OnEnter", function(self)
@@ -108,6 +142,7 @@ f:SetScript("OnEnter", function(self)
   GameTooltip:AddLine("SessionStats")
   GameTooltip:AddDoubleLine("XP per hour", FormatNumber(PerHour(db.xp)), 1, 1, 1, 1, 1, 1)
   GameTooltip:AddDoubleLine("Gold per hour", FormatMoney(PerHour(db.gold)), 1, 1, 1, 1, 1, 1)
+  if db.pausedAt then GameTooltip:AddLine("Paused: the clock and counts are stopped.", 1, 0.5, 0.25) end
   GameTooltip:AddLine("Drag to move. /sstats to show or hide.", 0.6, 0.6, 0.6)
   GameTooltip:Show()
 end)
@@ -125,6 +160,14 @@ function f:Refresh()
   timeText:SetText(FormatTime(Elapsed()))
   xpText:SetText(FormatNumber(db.xp))
   goldText:SetText(FormatMoney(db.gold))
+  gphText:SetText(FormatMoney(PerHour(db.gold)))
+  if db.pausedAt then
+    title:SetText("|cffff8040Paused|r")  -- short, so it doesn't run under the buttons
+    pauseBtn:SetText("Resume")
+  else
+    title:SetText("Session")
+    pauseBtn:SetText("Pause")
+  end
 end
 
 local tick = 0
@@ -139,6 +182,7 @@ end)
 -- Tracking ------------------------------------------------------------------
 
 local function OnXP()
+  if db.pausedAt then Snapshot(); return end
   local xp, max, level = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
   if level > lastLevel then
     -- Finished the old level, then gained some of the new one.
@@ -150,6 +194,7 @@ local function OnXP()
 end
 
 local function OnMoney()
+  if db.pausedAt then Snapshot(); return end
   local money = GetMoney()
   if money > lastMoney then
     db.gold = db.gold + (money - lastMoney)  -- only money coming in; spending isn't subtracted
@@ -202,6 +247,8 @@ SlashCmdList.SESSIONSTATS = function(msg)
   if msg == "reset" then
     Reset(); f:Refresh()
     print("|cff33ff99SessionStats|r: reset.")
+  elseif msg == "pause" or msg == "resume" then
+    if (msg == "pause") ~= (db.pausedAt ~= nil) then TogglePause(); f:Refresh() end
   elseif f:IsShown() then
     f:Hide(); db.hidden = true
   else
