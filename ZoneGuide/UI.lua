@@ -131,8 +131,9 @@ end
 local function addQuest(item, zoneMap)
     local q = item.q or item
     item.map = q.m or zoneMap
-    -- Locked behind earlier quests: offer to expand the chain.
-    if item.blocker == "needs an earlier quest" then
+    -- Locked behind earlier quests (in the High level section, maybe behind a level too): offer to
+    -- expand the chain.
+    if item.blocker == "needs an earlier quest" or item.steps then
         local steps = item.steps or ns.ChainSteps(q)
         if #steps > 0 then item.chain = steps end
     end
@@ -169,21 +170,23 @@ local function addSection(items, toggle, title, zoneMap)
     for _, item in ipairs(sorted(items)) do addQuest(item, zoneMap) end
 end
 
--- The zone's quests. Those above your level that you haven't picked up go in one section at the
--- end, closed until you open it.
+-- The zone's quests. Those HIGH_LEVEL or more levels above you that you haven't picked up go in
+-- one section at the end, "High level", closed until you open it.
 local function buildDisplay(plan, selected, route)
     for i = #display, 1, -1 do display[i] = nil end
     if route then
         for _, q in ipairs(selected.quests) do addQuest({ q = q, inLog = ns.IsOnQuest(q.id) }) end
         return
     end
-    local now, above = {}, {}
+    local now, high = {}, {}
+    local highFrom = ns.player.level + ns.HIGH_LEVEL
     for _, item in ipairs(shown(selected.quests)) do
         local q = item.q or item
-        if not item.inLog and (q.lvl or 0) > ns.player.level then above[#above + 1] = item else now[#now + 1] = item end
+        if not item.inLog and (q.lvl or 0) >= highFrom then high[#high + 1] = item else now[#now + 1] = item end
     end
+    for _, item in ipairs(ns.HighQuests(selected)) do high[#high + 1] = item end
     for _, item in ipairs(sorted(now)) do addQuest(item, selected.map) end
-    addSection(above, "showHigh", "Quests above your level", selected.map)
+    addSection(high, "showHigh", "High level", selected.map)
 end
 
 -- Rows -------------------------------------------------------------------------------------------

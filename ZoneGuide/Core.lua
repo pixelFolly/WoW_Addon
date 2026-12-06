@@ -11,6 +11,7 @@ ns.MIN_OPEN_BEST = 3     -- only send you to a zone with at least this many ques
 ns.MIN_OPEN = 3          -- (FINISH_ZONE = false only) leave once fewer quests than this are left to pick up
 ns.MIN_OPEN_STAY = 3     -- only say "stay" while your zone has at least this many quests left (counting later chain steps)
 ns.MAX_ABOVE = 2         -- a quest counts towards a zone only from the level where it's at most this far above you
+ns.HIGH_LEVEL = 3        -- quests at least this many levels above you, not in your log, go in the closed "High level" section
 ns.SWITCH_COST = 0.3     -- levels of value another zone must beat yours by before moving is worth it
 ns.TRAVEL_PENALTY = 0.3  -- extra margin when that zone is on the other continent
 ns.ALMOST_LEVEL = 0.85   -- this far into a level, stay if your zone has quests that unlock at the next level
@@ -531,7 +532,7 @@ end
 
 local function scoreZone(z)
     local L = ns.player.level
-    local counted, list, open, soon, soonN = {}, {}, 0, 0, 0
+    local counted, list, high, open, soon, soonN = {}, {}, {}, 0, 0, 0
     -- The level from which a quest counts: once you can pick it up, and it's no more than
     -- MAX_ABOVE levels above you.
     local function from(q, inLog)
@@ -567,6 +568,8 @@ local function scoreZone(z)
                     counted[#counted + 1] = { id = q.id, from = from(q), xp = q.xp or 0 }
                     if b == nil and from(q) == L + 1 then soon, soonN = soon + (q.xp or 0), soonN + 1 end
                 end
+                -- Listed in the closed "High level" section, to show what's ahead (see ns.HighQuests).
+                if q.lvl >= L + ns.HIGH_LEVEL then high[#high + 1] = q end
             end
         end
     end
@@ -582,7 +585,24 @@ local function scoreZone(z)
     return { name = z.name, map = z.map, cont = z.cont, value = value, left = left, reached = reached,
              nextAt = nextAt, nextValue = nextXP / ns.player.xpMax, money = money, moneyMissing = moneyMissing,
              vendor = vendor,
-             quests = chainEnds(list), open = open, soon = soon / ns.player.xpMax, soonN = soonN }
+             quests = chainEnds(list), high = high, open = open, soon = soon / ns.player.xpMax, soonN = soonN }
+end
+
+-- A zone's quests for the closed "High level" section: the ones at least HIGH_LEVEL levels above
+-- you that you could pick up at some point. They aren't "open" and don't get a star. As in the main
+-- list, a locked quest that leads to a later one there shows inside that one's chain. Worked out
+-- only for the zone on screen, since the plan scores every zone.
+function ns.HighQuests(e)
+    if not e.highItems then
+        local items = {}
+        for _, q in ipairs(e.high or {}) do
+            local item = { q = q, worth = 0, blocker = ns.Blocker(q), inLog = false }
+            if ns.Blocker(q, true) == "needs an earlier quest" then item.steps = ns.ChainSteps(q) end
+            items[#items + 1] = item
+        end
+        e.highItems = chainEnds(items)
+    end
+    return e.highItems
 end
 
 -- Returns { verdict = "start"|"stay"|"move"|"go"|"grind", reason = nil|"soon"|"grind", here = entry|nil,

@@ -331,7 +331,7 @@ def render(addon, race, cls, lvl, zone, done_below=0):
 
 
 def checks(addon):
-    """Starting route by location, the zone list, map pins, quests above your level, the stay rule and quest gold."""
+    """Starting route by location, the zone list, map pins, the High level section, the stay rule and quest gold."""
     lua, G, ns = load(addon)
     P = G.P
     zmap = {ns.zones[i].name: ns.zones[i].map for i in range(1, len(ns.zones) + 1)}
@@ -414,7 +414,7 @@ def checks(addon):
     G.onquest[qid] = None
     ns.SetMarkers = real
 
-    print("-- quests above your level: one section at the end, closed at first")
+    print("-- High level: quests 3 or more levels above you, in one section at the end, closed at first")
     G.ZoneGuideDB.markAll = False
     entries = lua.eval("""function(fn)
       local d
@@ -436,10 +436,11 @@ def checks(addon):
         d = entries(ns.Refresh)
         rows_ = [d[i] for i in range(1, len(d) + 1)]
         main = [e for e in rows_ if e.kind == "quest"]
-        above_in_main = [e for e in main if not e.item.inLog and e.item.q.lvl > lvl]
+        near = [e for e in main if not e.item.inLog and lvl < e.item.q.lvl < lvl + 3]
+        high_in_main = [e for e in main if not e.item.inLog and e.item.q.lvl >= lvl + 3]
         header = next((plain(e.text) for e in rows_ if e.kind == "header"), "(no header)")
-        print(f"   {race} {lvl} in {zone}: {len(main)} quests listed, top levels {sorted({e.item.q.lvl for e in main})[-3:]},"
-              f" {len(above_in_main)} above your level outside the section; last row: {header}")
+        print(f"   {race} {lvl} in {zone}: {len(main)} quests in the main list, {len(near)} of them 1 or 2 levels above you,"
+              f" {len(high_in_main)} of them 3+ levels above; last row: {header}")
         print(f"      clicking the header: {click_header()}, open now: {G.ZoneGuideDB.showHigh}")
         d = entries(ns.Refresh)
         rows_ = [d[i] for i in range(1, len(d) + 1)]
@@ -447,7 +448,8 @@ def checks(addon):
         inside = [e for e in rows_[at + 1:] if e.kind == "quest"]
         print(f"      {plain(rows_[at].text)}: " + "; ".join(f"[{e.item.q.lvl}] {e.item.q.name}"
               + (f" ({e.item.blocker})" if e.item.blocker else "") for e in inside[:5]) + (" ..." if len(inside) > 5 else ""))
-        # A quest above your level that's in your log stays in the main list.
+        print(f"      quests in the section under level {lvl + 3}: {sum(1 for e in inside if e.item.q.lvl < lvl + 3)}")
+        # A high level quest you pick up moves to the main list.
         if inside:
             qid = inside[0].item.q.id
             G.onquest[qid] = True
